@@ -50,7 +50,7 @@ const getAllUsers = async (req, res) => {
     .limit(limit)
     .then(allUsers => {
       console.log('All users in collection:', allUsers); // array or null (?)
-      res.status(200).json({ message: 'All users', users: allUsers});
+      res.status(200).json({ message: 'All users', users: allUsers });
     })
     .catch(err => {
       console.error('Error retrieving all users:', err);
@@ -110,21 +110,22 @@ const registerUser = async (req, res) => {
   try {
     isThereAnotherUserWithSameEmail = await User.findOne({ email: email }); // null if none, right?
   } catch (error) {
-    res.json({error: `An unspecified error has occured:  ${error}`});
-    // this ends the process right here.
+    res.json({ error: `An unspecified error has occured:  ${error}` });
+    return;
+    // this ends the process right here.  Technically 'return' is undefined; could set to null.  But really what's happening is, 'return res.json' is apparently common practice, but what that does is return (to end the process) and invoke res.json in that process - two separate functions.  There is no actual return of res.json, nothing receives it.  So I do an empty return.  Even returning a string could be confusing.
   }
   if (isThereAnotherUserWithSameEmail) {
     res.status(400).json({ error: `400 Bad Request:  Another user with email ${email} already exists.` });
+    return;
     // ends the process.
   }
   // if we get this far then isThereAnotherUserWithSameEmail returned null (presumably, may have to deconstruct), and no errors.  So we can just go ahead and create a new user.  Note User.js contains middleware that encrypts the password.
-
   // could pop this in a try/catch but . . . eh.  It's self-contained.
   User.create(req.body)
     .then(createdUser => {
       console.log('User created successfully:', createdUser);
       // Not going to use .find https://ps-lms.vercel.app/curriculum/se/319/lesson-5 ; just exclude the data.
-      res.status(201).json({ message: `User created`, user: {username, email} });
+      res.status(201).json({ message: `User created`, user: { username, email } });
       // Simply putting in ${{username, email}} resulted in Postman object with "message": "User created, [Object object]".
     })
     .catch(err => {
@@ -139,45 +140,47 @@ const login = async (req, res) => {
   try {
     isThereAUserWithThisEmail = await User.findOne({ email: email }); // null if none, right?
   } catch (error) {
-    res.json(`An unspecified error has occured:  ${error}`);
+    res.json({error: `An unspecified error has occured`, error: error});
+    return;
     // ending the process if this occurs
   }
   if (!isThereAUserWithThisEmail) {
-    res.status(400).json({message: `No user with this email exists.  Noted that vague error messages may be desired by some for security.`});
+    res.status(400).json({ message: `No user with this email exists.  Noted that vague error messages may be desired by some for security.` });
+    return;
     // ends
   } else {
-    res.status(200).json({message: `There is a user with the email, so we proceed.`})
+    //res.status(200).json({ message: `There is a user with the email, so we proceed.` })
   }
 
   //So there IS a user with this email if we've gotten this far, now we just want to check password.
-
-
+  // 'userSchema' included below for reference only.
   // userSchema.methods.isCorrectPassword = async function (password) {
   //   return bcrypt.compare(password, this.password);
   // };
 
-//   const user = await User.findOne({ email: req.body.email });
- 
-// if (!user) {
-//   return res.status(400).json({ message: "Incorrect email or password" });
-// }
-//=========
-const correctPw = await isThereAUserWithThisEmail.isCorrectPassword(password);
- 
-if (!correctPw) {
-  console.log('Not correct password');
-  //return res.status(400).json({ message: "Incorrect email or password" });
-}
+  //const user = await User.findOne({ email: req.body.email });
 
-else {
-  console.log('Correct password');
-  //return res.status(200).json({message: 'Activity complete'});
-}
+  // if (!isThereAUserWithThisEmail) {
+  //   return res.status(400).json({ message: "Incorrect email or password" });
+  // }
 
-//=========
+  //=========
+  const correctPw = await isThereAUserWithThisEmail.isCorrectPassword(password);
 
-// middleware that returns . . . 
-  
+  if (!correctPw) {
+    res.status(400).json({ message: "Incorrect password.  Noted vague error messages may be desirable for security purposes" });
+    return;
+  }
+
+  else {
+    res.status(200).json({message: 'Activity complete'});
+    return;
+  }
+
+  //=========
+
+  // middleware that returns . . . 
+
 
   /**Create a POST route (e.g., /api/users/login).
 In this route, take the email and password from the req.body.
