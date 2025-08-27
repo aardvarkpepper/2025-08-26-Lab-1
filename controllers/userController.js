@@ -1,4 +1,79 @@
 const User = require('../models/User');
+const jwt = require('jsonwebtoken');
+require('dotenv').config();
+
+const registerUser = async (req, res) => {
+  const { username, email, password } = req.body;
+  let isThereAnotherUserWithSameEmail;
+  try {
+    isThereAnotherUserWithSameEmail = await User.findOne({ email: email }); // null if none, right?
+  } catch (error) {
+    res.json({ error: `An unspecified error has occured:  ${error}` });
+    return;
+    // Note to self:  Apparently 'return' is a convention for exiting programs early.  'return res.json' invokes res.json so sends a response, and return ends execution.  
+  }
+  if (isThereAnotherUserWithSameEmail) {
+    res.status(400).json({ error: `400 Bad Request:  Another user with email ${email} already exists.` });
+    return;
+  }
+  // if we get this far then isThereAnotherUserWithSameEmail returned null (presumably, may have to deconstruct), and no errors.  So we can just go ahead and create a new user.  Note User.js contains middleware that encrypts the password.
+  // could pop this in a try/catch but . . . eh.  It's self-contained.
+  User.create(req.body)
+    .then(createdUser => {
+      console.log('User created successfully:', createdUser);
+      // Note 1: going to use .find https://ps-lms.vercel.app/curriculum/se/319/lesson-5 ; just exclude the data.  Besides I need the password anyways if user is actually created.
+      // Note 2: Excluding password of course; what's the point of encrypting it then sending it back on an unsecured connection?  Consistent with lesson.
+      res.status(201).json({ message: `User created`, user: { username, email } });
+    })
+    .catch(err => {
+      console.error('Error creating user:', err);
+      res.status(400).json({ message: `Unspecified error when creating user.  ${err}` });
+    })
+} // registerUser
+
+const login = async (req, res) => {
+  let isThereAUserWithThisEmail;
+  const { email, password } = req.body;
+  try {
+    isThereAUserWithThisEmail = await User.findOne({ email: email }); // null if none, right?
+  } catch (error) {
+    res.json({ error: `An unspecified error has occured`, error: error });
+    return;
+  }
+  if (!isThereAUserWithThisEmail) {
+    res.status(400).json({ message: `No user with this email exists.  Noted that vague error messages may be desired by some for security.` });
+    return;
+  }
+
+  //So there IS a user with this email if we've gotten this far, now we just want to check password.
+  const correctPw = await isThereAUserWithThisEmail.isCorrectPassword(password);
+
+  if (!correctPw) {
+    res.status(400).json({ message: "Incorrect password.  Noted vague error messages may be desirable for security purposes" });
+    return;
+  }
+
+  // else {
+  //   console.log('Proceeding to JWT generation.');
+  //   //res.status(200).json({message: 'Activity complete'}); // commnent this out later.
+  //   // no return as not halting process.
+  // }
+
+  // JWT below
+  const secret = process.env.JWT_SECRET;
+  const expiration = '1h';
+
+  // Payload doesn't really need all this as username and email are unique - or is it better to have more info to make decrypt attacks harder?
+  const payload = {
+    _id: isThereAUserWithThisEmail._id,
+    username: isThereAUserWithThisEmail.username,
+    email: isThereAUserWithThisEmail.email,
+  }
+
+  const token = jwt.sign({ data: payload }, secret, { expiresIn: expiration });
+
+  return res.json({ token, user: { username: isThereAUserWithThisEmail.username, email: isThereAUserWithThisEmail.email } });
+} // login
 
 const createUser = async (req, res) => {
   User.create(req.body)
@@ -104,92 +179,7 @@ const deleteUser = async (req, res) => {
     })
 }; // deleteUser
 
-const registerUser = async (req, res) => {
-  const { username, email, password } = req.body;
-  let isThereAnotherUserWithSameEmail;
-  try {
-    isThereAnotherUserWithSameEmail = await User.findOne({ email: email }); // null if none, right?
-  } catch (error) {
-    res.json({ error: `An unspecified error has occured:  ${error}` });
-    return;
-    // this ends the process right here.  Technically 'return' is undefined; could set to null.  But really what's happening is, 'return res.json' is apparently common practice, but what that does is return (to end the process) and invoke res.json in that process - two separate functions.  There is no actual return of res.json, nothing receives it.  So I do an empty return.  Even returning a string could be confusing.
-  }
-  if (isThereAnotherUserWithSameEmail) {
-    res.status(400).json({ error: `400 Bad Request:  Another user with email ${email} already exists.` });
-    return;
-    // ends the process.
-  }
-  // if we get this far then isThereAnotherUserWithSameEmail returned null (presumably, may have to deconstruct), and no errors.  So we can just go ahead and create a new user.  Note User.js contains middleware that encrypts the password.
-  // could pop this in a try/catch but . . . eh.  It's self-contained.
-  User.create(req.body)
-    .then(createdUser => {
-      console.log('User created successfully:', createdUser);
-      // Not going to use .find https://ps-lms.vercel.app/curriculum/se/319/lesson-5 ; just exclude the data.
-      res.status(201).json({ message: `User created`, user: { username, email } });
-      // Simply putting in ${{username, email}} resulted in Postman object with "message": "User created, [Object object]".
-    })
-    .catch(err => {
-      console.error('Error creating user:', err);
-      res.status(400).json({ message: `Unspecified error when creating user.  ${err}` });
-    })
-} // registerUser
 
-const login = async (req, res) => {
-  let isThereAUserWithThisEmail;
-  const { email, password } = req.body;
-  try {
-    isThereAUserWithThisEmail = await User.findOne({ email: email }); // null if none, right?
-  } catch (error) {
-    res.json({error: `An unspecified error has occured`, error: error});
-    return;
-    // ending the process if this occurs
-  }
-  if (!isThereAUserWithThisEmail) {
-    res.status(400).json({ message: `No user with this email exists.  Noted that vague error messages may be desired by some for security.` });
-    return;
-    // ends
-  } else {
-    //res.status(200).json({ message: `There is a user with the email, so we proceed.` })
-  }
-
-  //So there IS a user with this email if we've gotten this far, now we just want to check password.
-  // 'userSchema' included below for reference only.
-  // userSchema.methods.isCorrectPassword = async function (password) {
-  //   return bcrypt.compare(password, this.password);
-  // };
-
-  //const user = await User.findOne({ email: req.body.email });
-
-  // if (!isThereAUserWithThisEmail) {
-  //   return res.status(400).json({ message: "Incorrect email or password" });
-  // }
-
-  //=========
-  const correctPw = await isThereAUserWithThisEmail.isCorrectPassword(password);
-
-  if (!correctPw) {
-    res.status(400).json({ message: "Incorrect password.  Noted vague error messages may be desirable for security purposes" });
-    return;
-  }
-
-  else {
-    res.status(200).json({message: 'Activity complete'});
-    return;
-  }
-
-  //=========
-
-  // middleware that returns . . . 
-
-
-  /**Create a POST route (e.g., /api/users/login).
-In this route, take the email and password from the req.body.
-Find a user in the database with the matching email. If no user is found, return a 400 status with a generic error message (e.g., “Incorrect email or password.”).
-If a user is found, use the isCorrectPassword instance method (or bcrypt.compare) to compare the incoming password with the user’s stored hashed password.
-If the passwords do not match, return a 400 status with the same generic error message.
-If the passwords match, create a JWT for the user using the jsonwebtoken library. The payload should contain non-sensitive user data like their _id and username.
-Respond with a JSON object containing the signed token and the user’s data. */
-}
 
 module.exports = {
   createUser,

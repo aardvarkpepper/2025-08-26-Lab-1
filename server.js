@@ -3,7 +3,6 @@ const app = express();
 const userRoutes = require('./routes/userRoutes');
 
 const connectMongoose = require('./config/connection');
-// const User = require('./models/User');
 
 const PORT = process.env.PORT;
 

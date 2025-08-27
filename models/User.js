@@ -1,17 +1,12 @@
 const mongoose = require('mongoose');
 const { Schema, model } = mongoose;
-
-// import { Schema, model } from "mongoose";
-//import bcrypt from "bcrypt";
-
+const jwt = require('jsonwebtoken');
+require('dotenv').config();
 const bcrypt = require('bcrypt');
 
-const hamster = {
-  "username": "Hammy",
-  "email": "Hammy@gmail.com",
-  "password": "abcdefgh"
-}
- 
+//import { Schema, model } from "mongoose";
+//import bcrypt from "bcrypt";
+
 const userSchema = new Schema({
   username: {
     type: String,
@@ -32,8 +27,6 @@ const userSchema = new Schema({
   },
 });
 
-// will it blow up?  Or will I have to use https://www.npmjs.com/package/bcrypt docs?  Maybe it works...
-// So what happens is, we get the password, but before we give it to the database, this function pokes the password and turns it into a magical mystery.
 userSchema.pre("save", async function (next) {
   if (this.isNew || this.isModified("password")) {
     const saltRounds = 10;
@@ -48,4 +41,3 @@ userSchema.methods.isCorrectPassword = async function (password) {
 
 const User = mongoose.model('User', userSchema);
 module.exports = User;
-// https://ps-lms.vercel.app/curriculum/se/418/lesson-1 uses 'export default User' instead of module.exports.  Eh.
